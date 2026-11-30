@@ -15,8 +15,3 @@ A standalone Swift Package that brings a configurable, app-agnostic Touch Bar to
 - `TouchBarSupportConfiguration`: data sources and actions the app provides
 - `View.touchBarSupport(_:)`: attaches the Touch Bar to the hosting window
 - `TouchBarController`: owns the Touch Bar and keeps its items in sync
-
-## Requirements
-
-- macOS 14
-- Swift 5.9
