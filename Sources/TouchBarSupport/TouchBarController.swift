@@ -32,6 +32,8 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
     private var lastAppliedFingerprint: Int?
     var lastRenderedGameName: String?
     var playerLabelWidthConstraint: NSLayoutConstraint?
+    var gameIconLoadTask: Task<Void, Never>?
+    var requestedGameIconURL: URL?
 
     func install(on window: NSWindow) {
         guard self.window !== window else { return }
@@ -43,6 +45,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
     func update(with configuration: TouchBarSupportConfiguration) {
         self.configuration = configuration
         refreshIfStateChanged()
+        refreshSelectedGameIcon()
         scheduleStateObservationIfNeeded()
     }
 

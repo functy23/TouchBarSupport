@@ -6,6 +6,7 @@
 //
 
 import AppKit
+import ImageIO
 import SwiftUI
 
 /// An image view that upscales its image with nearest-neighbor interpolation,
@@ -54,7 +55,7 @@ extension TouchBarController {
         label.toolTip = currentGameName
         if currentGameName != lastRenderedGameName {
             lastRenderedGameName = currentGameName
-            imageView.image = gameIconImageOrSymbol()
+            refreshGameIcon(into: imageView)
         }
     }
 
@@ -98,7 +99,8 @@ extension TouchBarController {
             return button
         case Identifier.selectedGame:
             let imageView = TouchBarGameIconView()
-            imageView.image = gameIconImageOrSymbol()
+            imageView.image = gameIconPlaceholder()
+            refreshGameIcon(into: imageView)
             imageView.imageScaling = .scaleProportionallyUpOrDown
             imageView.setContentHuggingPriority(.defaultHigh, for: .horizontal)
             imageView.wantsLayer = true
@@ -147,13 +149,45 @@ extension TouchBarController {
         }
     }
 
-    /// The NSImage shown for the selected-instance icon: the app-provided game
-    /// icon image when available, otherwise the built-in game symbol.
-    func gameIconImageOrSymbol() -> NSImage {
-        if let image = configuration?.gameIconImage() {
-            return image
+    /// Refreshes the selected instance's icon from the app-provided file URL.
+    func refreshSelectedGameIcon() {
+        guard let imageView = selectedGameImageView() else { return }
+        refreshGameIcon(into: imageView)
+    }
+
+    private func selectedGameImageView() -> NSImageView? {
+        guard let item = cachedItems[Identifier.selectedGame.rawValue] as? NSCustomTouchBarItem,
+              let container = item.view as? NSStackView,
+              let imageView = container.arrangedSubviews.first as? NSImageView else { return nil }
+        return imageView
+    }
+
+    private func gameIconPlaceholder() -> NSImage {
+        symbolImage("gamecontroller.fill", accessibilityDescription: configuration?.currentGameName())
+    }
+
+    private func refreshGameIcon(into imageView: NSImageView) {
+        let url = configuration?.gameIconURL()
+        guard url != requestedGameIconURL else { return }
+
+        requestedGameIconURL = url
+        gameIconLoadTask?.cancel()
+        gameIconLoadTask = nil
+        imageView.image = gameIconPlaceholder()
+
+        guard let url else { return }
+        gameIconLoadTask = Task { [weak self] in
+            let cgImage = await Self.loadGameIcon(at: url)
+            guard !Task.isCancelled, let self, self.requestedGameIconURL == url else { return }
+            self.selectedGameImageView()?.image = cgImage.map { NSImage(cgImage: $0, size: .zero) }
+                ?? self.gameIconPlaceholder()
+            self.gameIconLoadTask = nil
         }
-        return symbolImage("gamecontroller.fill", accessibilityDescription: configuration?.currentGameName())
+    }
+
+    nonisolated private static func loadGameIcon(at url: URL) async -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
     @objc func toggleSelectedGame() {
