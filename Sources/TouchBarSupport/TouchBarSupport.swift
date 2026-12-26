@@ -24,10 +24,11 @@ public struct TouchBarSupportConfiguration {
     public var playerAvatarView: @MainActor () -> AnyView?
     /// The display name of the currently selected game instance, or nil.
     public var currentGameName: @MainActor () -> String?
-    /// The app-provided icon image of the currently selected game instance, or nil.
+    /// The file URL of the app-provided icon for the currently selected game instance, or nil.
     ///
-    /// Return nil to fall back to the built-in game symbol.
-    public var gameIconImage: @MainActor () -> NSImage?
+    /// The package loads and caches the image off the main thread. Return nil to
+    /// fall back to the built-in game symbol.
+    public var gameIconURL: @MainActor () -> URL?
     /// Whether the currently selected game instance is running for the active player.
     public var isRunning: @MainActor () -> Bool
     /// Whether the currently selected game instance is launching for the active player.
@@ -54,7 +55,7 @@ public struct TouchBarSupportConfiguration {
         currentPlayerName: @escaping @MainActor () -> String?,
         playerAvatarView: @escaping @MainActor () -> AnyView?,
         currentGameName: @escaping @MainActor () -> String?,
-        gameIconImage: @escaping @MainActor () -> NSImage?,
+        gameIconURL: @escaping @MainActor () -> URL?,
         isRunning: @escaping @MainActor () -> Bool,
         isLaunching: @escaping @MainActor () -> Bool,
         canExportModPack: @escaping @MainActor () -> Bool,
@@ -67,7 +68,7 @@ public struct TouchBarSupportConfiguration {
         self.currentPlayerName = currentPlayerName
         self.playerAvatarView = playerAvatarView
         self.currentGameName = currentGameName
-        self.gameIconImage = gameIconImage
+        self.gameIconURL = gameIconURL
         self.isRunning = isRunning
         self.isLaunching = isLaunching
         self.canExportModPack = canExportModPack
