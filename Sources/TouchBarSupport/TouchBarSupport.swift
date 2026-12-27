@@ -63,7 +63,7 @@ public struct TouchBarSupportConfiguration {
         onOpenSettings: @escaping @MainActor () -> Void,
         onExportModPack: @escaping @MainActor () -> Void,
         onShowInFinder: @escaping @MainActor () -> Void,
-        onDeleteInstance: @escaping @MainActor () -> Void,
+        onDeleteInstance: @escaping @MainActor () -> Void
     ) {
         self.currentPlayerName = currentPlayerName
         self.playerAvatarView = playerAvatarView

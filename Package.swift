@@ -10,12 +10,12 @@ import PackageDescription
 let package = Package(
     name: "TouchBarSupport",
     platforms: [
-        .macOS(.v14),
+        .macOS(.v14)
     ],
     products: [
-        .library(name: "TouchBarSupport", targets: ["TouchBarSupport"]),
+        .library(name: "TouchBarSupport", targets: ["TouchBarSupport"])
     ],
     targets: [
-        .target(name: "TouchBarSupport"),
-    ],
+        .target(name: "TouchBarSupport")
+    ]
 )

@@ -65,7 +65,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
 
     func touchBar(
         _ touchBar: NSTouchBar,
-        makeItemForIdentifier identifier: NSTouchBarItem.Identifier,
+        makeItemForIdentifier identifier: NSTouchBarItem.Identifier
     ) -> NSTouchBarItem? {
         itemOrMake(for: identifier)
     }
@@ -89,7 +89,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
         configureTouchBarLayout(
             hasPlayer: currentPlayer != nil,
             hasGame: currentGameName != nil,
-            canExportModPack: configuration?.canExportModPack() ?? true,
+            canExportModPack: configuration?.canExportModPack() ?? true
         )
         updatePlayerLabelItem(currentPlayer: currentPlayer)
         updateSelectedGameItem(currentGameName: currentGameName)
