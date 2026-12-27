@@ -23,6 +23,14 @@ final class TouchBarGameIconView: NSImageView {
     }
 }
 
+/// Identifies a game icon load so unchanged requests are skipped and in-flight
+/// tasks from stale requests are ignored when they finish.
+struct GameIconRequestKey: Equatable {
+    let url: URL?
+    let modificationDate: Date?
+    let fileSize: Int?
+}
+
 extension TouchBarController {
     func symbolImage(_ name: String, accessibilityDescription: String? = nil) -> NSImage {
         NSImage(systemSymbolName: name, accessibilityDescription: accessibilityDescription) ?? NSImage()
@@ -53,10 +61,7 @@ extension TouchBarController {
 
         label.stringValue = currentGameName ?? ""
         label.toolTip = currentGameName
-        if currentGameName != lastRenderedGameName {
-            lastRenderedGameName = currentGameName
-            refreshGameIcon(into: imageView)
-        }
+        refreshGameIcon(into: imageView)
     }
 
     func updatePlayStopItem(hasCurrentPlayer: Bool) {
@@ -99,8 +104,7 @@ extension TouchBarController {
             return button
         case Identifier.selectedGame:
             let imageView = TouchBarGameIconView()
-            imageView.image = gameIconPlaceholder()
-            refreshGameIcon(into: imageView)
+            refreshGameIcon(into: imageView, forceReload: true)
             imageView.imageScaling = .scaleProportionallyUpOrDown
             imageView.setContentHuggingPriority(.defaultHigh, for: .horizontal)
             imageView.wantsLayer = true
@@ -155,6 +159,12 @@ extension TouchBarController {
         refreshGameIcon(into: imageView)
     }
 
+    /// Forces an icon reload even when the URL and file metadata are unchanged.
+    func reloadSelectedGameIcon() {
+        guard let imageView = selectedGameImageView() else { return }
+        refreshGameIcon(into: imageView, forceReload: true)
+    }
+
     private func selectedGameImageView() -> NSImageView? {
         guard let item = cachedItems[Identifier.selectedGame.rawValue] as? NSCustomTouchBarItem,
               let container = item.view as? NSStackView,
@@ -166,28 +176,78 @@ extension TouchBarController {
         symbolImage("gamecontroller.fill", accessibilityDescription: configuration?.currentGameName())
     }
 
-    private func refreshGameIcon(into imageView: NSImageView) {
-        let url = configuration?.gameIconURL()
-        guard url != requestedGameIconURL else { return }
+    private func makeGameIconRequestKey(for url: URL?) -> GameIconRequestKey {
+        guard let url else {
+            return GameIconRequestKey(url: nil, modificationDate: nil, fileSize: nil)
+        }
+        var isDirectory: ObjCBool = false
+        guard url.isFileURL,
+              FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              !isDirectory.boolValue,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            return GameIconRequestKey(url: url, modificationDate: nil, fileSize: nil)
+        }
+        return GameIconRequestKey(
+            url: url,
+            modificationDate: attributes[.modificationDate] as? Date,
+            fileSize: (attributes[.size] as? NSNumber)?.intValue
+        )
+    }
 
-        requestedGameIconURL = url
+    private func cacheKey(for key: GameIconRequestKey) -> NSString? {
+        guard let url = key.url else { return nil }
+        if url.isFileURL, key.modificationDate == nil { return nil }
+        let timestamp = key.modificationDate?.timeIntervalSince1970 ?? 0
+        return "\(url.absoluteString)|\(timestamp)|\(key.fileSize ?? -1)" as NSString
+    }
+
+    private func refreshGameIcon(into imageView: NSImageView) {
+        refreshGameIcon(into: imageView, forceReload: false)
+    }
+
+    private func refreshGameIcon(into imageView: NSImageView, forceReload: Bool) {
+        let key = makeGameIconRequestKey(for: configuration?.gameIconURL())
+        guard forceReload || key != requestedGameIconKey else { return }
+
+        requestedGameIconKey = key
         gameIconLoadTask?.cancel()
         gameIconLoadTask = nil
+
+        let url = key.url
+        let cacheKey = cacheKey(for: key)
+        if let cacheKey, let cached = gameIconCache.object(forKey: cacheKey) {
+            imageView.image = cached
+            return
+        }
+
         imageView.image = gameIconPlaceholder()
 
-        guard let url else { return }
-        gameIconLoadTask = Task { [weak self] in
+        // Skip disk work when there is no loadable file (e.g. nil or directory URL).
+        guard let url, key.modificationDate != nil || !url.isFileURL else { return }
+
+        gameIconLoadTask = Task { [weak self, weak imageView] in
             let cgImage = await Self.loadGameIcon(at: url)
-            guard !Task.isCancelled, let self, self.requestedGameIconURL == url else { return }
-            self.selectedGameImageView()?.image = cgImage.map { NSImage(cgImage: $0, size: .zero) }
-                ?? self.gameIconPlaceholder()
+            guard !Task.isCancelled, let self, self.requestedGameIconKey == key else { return }
+            let image = cgImage.map { NSImage(cgImage: $0, size: .zero) }
+            if let image, let cacheKey {
+                self.gameIconCache.setObject(image, forKey: cacheKey)
+            }
+            imageView?.image = image ?? self.gameIconPlaceholder()
             self.gameIconLoadTask = nil
         }
     }
 
     nonisolated private static func loadGameIcon(at url: URL) async -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: 112
+        ]
+        // Decode and downsample off the main thread; small icons (e.g. 16×16)
+        // are returned at their original size so nearest-neighbor stays crisp.
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            ?? CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
     }
 
     @objc func toggleSelectedGame() {

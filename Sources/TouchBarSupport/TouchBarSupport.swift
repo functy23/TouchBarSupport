@@ -26,8 +26,9 @@ public struct TouchBarSupportConfiguration {
     public var currentGameName: @MainActor () -> String?
     /// The file URL of the app-provided icon for the currently selected game instance, or nil.
     ///
-    /// The package loads and caches the image off the main thread. Return nil to
-    /// fall back to the built-in game symbol.
+    /// The package decodes and caches the image off the main thread. Changes to the
+    /// URL or to the file's modification date and size trigger a reload. Return nil
+    /// to fall back to the built-in game symbol.
     public var gameIconURL: @MainActor () -> URL?
     /// Whether the currently selected game instance is running for the active player.
     public var isRunning: @MainActor () -> Bool

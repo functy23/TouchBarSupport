@@ -16,6 +16,7 @@ let package = Package(
         .library(name: "TouchBarSupport", targets: ["TouchBarSupport"])
     ],
     targets: [
-        .target(name: "TouchBarSupport")
+        .target(name: "TouchBarSupport"),
+        .testTarget(name: "TouchBarSupportTests", dependencies: ["TouchBarSupport"])
     ]
 )
