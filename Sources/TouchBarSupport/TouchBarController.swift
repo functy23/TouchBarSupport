@@ -30,10 +30,14 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
     private var isObservingState = false
     private var observationGeneration = 0
     private var lastAppliedFingerprint: Int?
-    var lastRenderedGameName: String?
     var playerLabelWidthConstraint: NSLayoutConstraint?
     var gameIconLoadTask: Task<Void, Never>?
-    var requestedGameIconURL: URL?
+    var requestedGameIconKey: GameIconRequestKey?
+    let gameIconCache = NSCache<NSString, NSImage>()
+
+    deinit {
+        gameIconLoadTask?.cancel()
+    }
 
     func install(on window: NSWindow) {
         guard self.window !== window else { return }
@@ -65,7 +69,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
 
     func touchBar(
         _ touchBar: NSTouchBar,
-        makeItemForIdentifier identifier: NSTouchBarItem.Identifier,
+        makeItemForIdentifier identifier: NSTouchBarItem.Identifier
     ) -> NSTouchBarItem? {
         itemOrMake(for: identifier)
     }
@@ -89,7 +93,7 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
         configureTouchBarLayout(
             hasPlayer: currentPlayer != nil,
             hasGame: currentGameName != nil,
-            canExportModPack: configuration?.canExportModPack() ?? true,
+            canExportModPack: configuration?.canExportModPack() ?? true
         )
         updatePlayerLabelItem(currentPlayer: currentPlayer)
         updateSelectedGameItem(currentGameName: currentGameName)
@@ -123,13 +127,15 @@ final class TouchBarController: NSObject, NSTouchBarDelegate {
 
         withObservationTracking {
             _ = observedStateFingerprint()
+            _ = configuration?.gameIconURL()
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                isObservingState = false
-                guard generation == observationGeneration else { return }
-                refreshIfStateChanged()
-                scheduleStateObservationIfNeeded()
+                self.isObservingState = false
+                guard generation == self.observationGeneration else { return }
+                self.refreshIfStateChanged()
+                self.refreshSelectedGameIcon()
+                self.scheduleStateObservationIfNeeded()
             }
         }
     }
